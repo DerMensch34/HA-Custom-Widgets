@@ -72,15 +72,14 @@ class MainActivity : ComponentActivity() {
     private val realtimeGranted = mutableStateOf(false)
     private val savedConnection = mutableStateOf<HomeAssistantConnection?>(null, androidx.compose.runtime.neverEqualPolicy())
     private val authStatus = mutableStateOf("")
-    private val pendingLogin = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = appContainer
         savedConnection.value = container.connectionStore.load()
         if (container.connectionStore.hasUnreadableCredentials()) authStatus.value = tr(
-            "Stored credentials cannot be decrypted. Sign in again; widget settings are kept.",
-            "Не удалось расшифровать сохранённый доступ. Войдите заново; настройки виджетов сохранены.")
+            "Stored credentials cannot be decrypted. Enter the access token again; widget settings are kept.",
+            "РќРµ СѓРґР°Р»РѕСЃСЊ СЂР°СЃС€РёС„СЂРѕРІР°С‚СЊ СЃРѕС…СЂР°РЅС‘РЅРЅС‹Р№ С‚РѕРєРµРЅ. Р’РІРµРґРёС‚Рµ С‚РѕРєРµРЅ РґРѕСЃС‚СѓРїР° Р·Р°РЅРѕРІРѕ; РЅР°СЃС‚СЂРѕР№РєРё РІРёРґР¶РµС‚РѕРІ СЃРѕС…СЂР°РЅРµРЅС‹.")
         realtimeGranted.value = RealtimeNotificationAccess.isGranted(this)
         setContent {
             HaCustomWidgetsTheme {
@@ -89,32 +88,19 @@ class MainActivity : ComponentActivity() {
                     hasStoredToken = savedConnection.value != null,
                     authPanel = { legacyContent ->
                         AuthPanel(savedConnection.value, authStatus.value, container.discovery,
-                            pendingLogin = pendingLogin.value, legacyContent = legacyContent,
+                            legacyContent = legacyContent,
                             onLogin = { url ->
-                                val links = getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)
-                                    .getDomainVerificationUserState(packageName)
-                                check(links?.isLinkHandlingAllowed == true &&
-                                    links.hostToStateMap["dannynov.github.io"] == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_VERIFIED) {
-                                    tr("Secure sign-in is not activated for this build. The project owner must publish the App Links verification file, then reinstall or verify links in Android settings.",
-                                        "Безопасный вход пока не активирован для этой сборки. Владелец проекта должен разместить файл проверки App Links; после этого нужно переустановить приложение или проверить ссылки в настройках Android.")
-                                }
-                                val authorize = withContext(Dispatchers.IO) { container.oauth.begin(url) }
-                                pendingLogin.value = true
-                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authorize)).addCategory(Intent.CATEGORY_BROWSABLE)) }
-                                catch (_: android.content.ActivityNotFoundException) {
-                                    withContext(Dispatchers.IO) { container.oauth.cancel() }
-                                    pendingLogin.value = false
-                                    error(tr("Install a browser to sign in", "Для входа нужен браузер"))
-                                }
-                                authStatus.value = tr("Finish signing in in the browser", "Завершите вход в браузере")
+                                // LLAT-only sign-in: no browser round trip, so nothing to redirect to.
+                                authStatus.value = tr(
+                                    "Enter a Long-Lived Access Token below and check the connection.",
+                                    "Р’РІРµРґРёС‚Рµ Long-Lived Access Token РЅРёР¶Рµ Рё РїСЂРѕРІРµСЂСЊС‚Рµ РїРѕРґРєР»СЋС‡РµРЅРёРµ.")
                             },
-                            onCancel = { container.oauth.cancel(); pendingLogin.value = false; authStatus.value = "" },
+                            onCancel = { },
                             onLogout = { localOnly ->
-                                withContext(Dispatchers.IO) { container.oauth.logout(localOnly) }
-                                refreshPendingLogin()
+                                container.connectionStore.clear()
                                 savedConnection.value = null
                                 container.dashboardEvents.connectionChanged()
-                                authStatus.value = tr("Home Assistant disconnected. Widget settings kept.", "Home Assistant отключён. Настройки виджетов сохранены.")
+                                authStatus.value = tr("Home Assistant disconnected. Widget settings kept.", "Home Assistant РѕС‚РєР»СЋС‡С‘РЅ. РќР°СЃС‚СЂРѕР№РєРё РІРёРґР¶РµС‚РѕРІ СЃРѕС…СЂР°РЅРµРЅС‹.")
                             },
                             onCheck = {
                                 val connection = container.connectionStore.load() ?: error("Home Assistant not configured")
@@ -131,11 +117,11 @@ class MainActivity : ComponentActivity() {
                                 }
                                 container.connections.networkChanged()
                                 savedConnection.value = container.connectionStore.load()
-                                authStatus.value = tr("Local fallback saved", "Локальный резервный адрес сохранён")
+                                authStatus.value = tr("Local fallback saved", "Р›РѕРєР°Р»СЊРЅС‹Р№ СЂРµР·РµСЂРІРЅС‹Р№ Р°РґСЂРµСЃ СЃРѕС…СЂР°РЅС‘РЅ")
                             },
                             onExternal = { input ->
                                 val url = OAuthPolicy.normalizeUrl(input)
-                                require(url.startsWith("https://")) { "Для удалённого доступа нужен HTTPS / Remote access requires HTTPS" }
+                                require(url.startsWith("https://")) { "Р”Р»СЏ СѓРґР°Р»С‘РЅРЅРѕРіРѕ РґРѕСЃС‚СѓРїР° РЅСѓР¶РµРЅ HTTPS / Remote access requires HTTPS" }
                                 val current = container.connectionStore.load() ?: error("Home Assistant not configured")
                                 withContext(Dispatchers.IO) {
                                     val token = container.accessTokens.token(current)
@@ -145,7 +131,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 container.connections.networkChanged()
                                 savedConnection.value = container.connectionStore.load()
-                                authStatus.value = tr("Remote address verified and saved", "Внешний адрес проверен и сохранён")
+                                authStatus.value = tr("Remote address verified and saved", "Р’РЅРµС€РЅРёР№ Р°РґСЂРµСЃ РїСЂРѕРІРµСЂРµРЅ Рё СЃРѕС…СЂР°РЅС‘РЅ")
                             },
                         )
                     },
@@ -165,13 +151,13 @@ class MainActivity : ComponentActivity() {
                     onConnect = { url, token ->
                         val previous = container.connectionStore.load()
                         val normalized = OAuthPolicy.normalizeUrl(url)
-                        require(previous == null || previous.baseUrl == normalized) { "Сначала отключите прежний сервер / Disconnect the previous server first" }
+                        require(previous == null || previous.baseUrl == normalized) { "РЎРЅР°С‡Р°Р»Р° РѕС‚РєР»СЋС‡РёС‚Рµ РїСЂРµР¶РЅРёР№ СЃРµСЂРІРµСЂ / Disconnect the previous server first" }
                         val effectiveToken = token.ifBlank {
                             container.connectionStore.load()?.token.orEmpty()
                         }
                         val connection = if (token.isBlank() && previous != null) previous else HomeAssistantConnection(normalized, effectiveToken)
                         container.client.testConnection(connection)
-                        if (!connection.isOAuth) container.connectionStore.save(connection.baseUrl, connection.token)
+                        container.connectionStore.save(connection.baseUrl, connection.token)
                         savedConnection.value = container.connectionStore.load()
                         container.dashboardEvents.connectionChanged()
                         container.client.getEntities(connection).size
@@ -179,41 +165,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        handleOAuthIntent(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleOAuthIntent(intent)
-    }
-
-    private fun handleOAuthIntent(incoming: Intent) {
-        if (incoming.action != Intent.ACTION_VIEW) return
-        val uri = incoming.data?.toString() ?: return
-        incoming.data = null // Avoid replay on Activity recreation; pending state is also consumed durably.
-        lifecycleScope.launch {
-            authStatus.value = tr("Completing sign-in…", "Завершаю вход…")
-            try {
-                withContext(Dispatchers.IO) { appContainer.oauth.complete(uri) }
-                savedConnection.value = appContainer.connectionStore.load()
-                appContainer.connections.networkChanged()
-                appContainer.dashboardEvents.connectionChanged()
-                authStatus.value = ""
-            } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                authStatus.value = error.message ?: tr("Sign-in failed; try again", "Вход не завершён; повторите попытку")
-            } finally { refreshPendingLogin() }
-        }
-    }
-
-    private fun refreshPendingLogin() {
-        pendingLogin.value = appContainer.connectionStore.readSecret("pending_oauth") != null
     }
 
     override fun onResume() {
         super.onResume()
-        refreshPendingLogin()
         savedConnection.value = appContainer.connectionStore.load()
         val granted = RealtimeNotificationAccess.isGranted(this)
         realtimeGranted.value = granted
@@ -241,7 +196,7 @@ private fun ConnectionScreen(
     var url by remember(initialUrl) { mutableStateOf(initialUrl) }
     var token by remember { mutableStateOf("") }
     var status by remember {
-        mutableStateOf(if (hasStoredToken) tr("Connection saved. You can add a widget.", "Подключение сохранено. Можно добавить виджет.") else tr("Connection is not configured yet", "Подключение ещё не настроено"))
+        mutableStateOf(if (hasStoredToken) tr("Connection saved. You can add a widget.", "РџРѕРґРєР»СЋС‡РµРЅРёРµ СЃРѕС…СЂР°РЅРµРЅРѕ. РњРѕР¶РЅРѕ РґРѕР±Р°РІРёС‚СЊ РІРёРґР¶РµС‚.") else tr("Connection is not configured yet", "РџРѕРґРєР»СЋС‡РµРЅРёРµ РµС‰С‘ РЅРµ РЅР°СЃС‚СЂРѕРµРЅРѕ"))
     }
     var busy by remember { mutableStateOf(false) }
     var explainRealtime by remember { mutableStateOf(false) }
@@ -254,9 +209,9 @@ private fun ConnectionScreen(
     Scaffold(topBar = { TopAppBar(
         title = { Text("HA Custom Widgets") },
         actions = {
-            IconButton(onClick = { showAbout = true }) { Icon(Icons.Default.Info, contentDescription = tr("About", "О приложении")) }
+            IconButton(onClick = { showAbout = true }) { Icon(Icons.Default.Info, contentDescription = tr("About", "Рћ РїСЂРёР»РѕР¶РµРЅРёРё")) }
             TextButton(onClick = { showSupport = true }) {
-                Text(tr("Tips", "Поддержать"))
+                Text(tr("Tips", "РџРѕРґРґРµСЂР¶Р°С‚СЊ"))
             }
             IconButton(onClick = {
                 when (val destination = DashboardSettingsLaunchPolicy.resolve(dashboards.map { it.first })) {
@@ -264,7 +219,7 @@ private fun ConnectionScreen(
                     is DashboardSettingsDestination.Direct -> onOpenDashboardSettings(destination.appWidgetId)
                     is DashboardSettingsDestination.Choose -> chooseDashboard = true
                 }
-            }) { Icon(Icons.Default.Settings, contentDescription = "Настройки Dashboard") }
+            }) { Icon(Icons.Default.Settings, contentDescription = "РќР°СЃС‚СЂРѕР№РєРё Dashboard") }
         },
     ) }) { padding ->
         Column(
@@ -275,17 +230,17 @@ private fun ConnectionScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(tr("Home Assistant connection", "Подключение к Home Assistant"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Home Assistant connection", "РџРѕРґРєР»СЋС‡РµРЅРёРµ Рє Home Assistant"), style = MaterialTheme.typography.headlineSmall)
             authPanel {
             Text(
                 tr("Enter an external or local server address and a Long-Lived Access Token. The token is encrypted with Android Keystore and is never stored in source code.",
-                    "Введите внешний или локальный адрес сервера и Long-Lived Access Token. Токен шифруется ключом Android Keystore и не записывается в исходный код."),
+                    "Р’РІРµРґРёС‚Рµ РІРЅРµС€РЅРёР№ РёР»Рё Р»РѕРєР°Р»СЊРЅС‹Р№ Р°РґСЂРµСЃ СЃРµСЂРІРµСЂР° Рё Long-Lived Access Token. РўРѕРєРµРЅ С€РёС„СЂСѓРµС‚СЃСЏ РєР»СЋС‡РѕРј Android Keystore Рё РЅРµ Р·Р°РїРёСЃС‹РІР°РµС‚СЃСЏ РІ РёСЃС…РѕРґРЅС‹Р№ РєРѕРґ."),
             )
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(tr("Home Assistant address", "Адрес Home Assistant")) },
+                label = { Text(tr("Home Assistant address", "РђРґСЂРµСЃ Home Assistant")) },
                 placeholder = { Text("https://home.example.com") },
                 singleLine = true,
             )
@@ -293,7 +248,7 @@ private fun ConnectionScreen(
                 value = token,
                 onValueChange = { token = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (hasStoredToken) tr("New token (leave blank to keep current)", "Новый токен (оставьте пустым, чтобы сохранить текущий)") else "Long-Lived Access Token") },
+                label = { Text(if (hasStoredToken) tr("New token (leave blank to keep current)", "РќРѕРІС‹Р№ С‚РѕРєРµРЅ (РѕСЃС‚Р°РІСЊС‚Рµ РїСѓСЃС‚С‹Рј, С‡С‚РѕР±С‹ СЃРѕС…СЂР°РЅРёС‚СЊ С‚РµРєСѓС‰РёР№)") else "Long-Lived Access Token") },
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
             )
@@ -302,50 +257,50 @@ private fun ConnectionScreen(
                 onClick = {
                     scope.launch {
                         busy = true
-                        status = tr("Checking connection…", "Проверяю подключение…")
+                        status = tr("Checking connectionвЂ¦", "РџСЂРѕРІРµСЂСЏСЋ РїРѕРґРєР»СЋС‡РµРЅРёРµвЂ¦")
                         status = runCatching { onConnect(url, token) }
                             .fold(
-                                onSuccess = { tr("Connected. Available entities: $it", "Подключено. Доступно сущностей: $it") },
-                                onFailure = { tr("Error: ${it.message ?: "connection failed"}", "Ошибка: ${it.message ?: "не удалось подключиться"}") },
+                                onSuccess = { tr("Connected. Available entities: $it", "РџРѕРґРєР»СЋС‡РµРЅРѕ. Р”РѕСЃС‚СѓРїРЅРѕ СЃСѓС‰РЅРѕСЃС‚РµР№: $it") },
+                                onFailure = { tr("Error: ${it.message ?: "connection failed"}", "РћС€РёР±РєР°: ${it.message ?: "РЅРµ СѓРґР°Р»РѕСЃСЊ РїРѕРґРєР»СЋС‡РёС‚СЊСЃСЏ"}") },
                             )
                         busy = false
                     }
                 },
-            ) { Text(if (busy) tr("Please wait…", "Подождите…") else tr("Check and save", "Проверить и сохранить")) }
+            ) { Text(if (busy) tr("Please waitвЂ¦", "РџРѕРґРѕР¶РґРёС‚РµвЂ¦") else tr("Check and save", "РџСЂРѕРІРµСЂРёС‚СЊ Рё СЃРѕС…СЂР°РЅРёС‚СЊ")) }
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Text(status, modifier = Modifier.padding(16.dp))
             }
             }
-            Text(tr("Real-time updates", "Real-time обновления"), style = MaterialTheme.typography.titleMedium)
+            Text(tr("Real-time updates", "Real-time РѕР±РЅРѕРІР»РµРЅРёСЏ"), style = MaterialTheme.typography.titleMedium)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(if (realtimeGranted) tr("Real-time: Enabled", "Real-time: Включено") else tr("Real-time: Disabled", "Real-time: Выключено"))
+                    Text(if (realtimeGranted) tr("Real-time: Enabled", "Real-time: Р’РєР»СЋС‡РµРЅРѕ") else tr("Real-time: Disabled", "Real-time: Р’С‹РєР»СЋС‡РµРЅРѕ"))
                     Text(
                         if (realtimeGranted) {
-                            tr("Android allows the widget update channel to run in the background.", "Android поддерживает фоновую работу канала обновлений виджетов.")
+                            tr("Android allows the widget update channel to run in the background.", "Android РїРѕРґРґРµСЂР¶РёРІР°РµС‚ С„РѕРЅРѕРІСѓСЋ СЂР°Р±РѕС‚Сѓ РєР°РЅР°Р»Р° РѕР±РЅРѕРІР»РµРЅРёР№ РІРёРґР¶РµС‚РѕРІ.")
                         } else {
-                            tr("Without system access, external changes update on a best-effort basis and through Refresh.", "Без системного доступа внешние изменения обновляются в режиме best-effort и через Refresh.")
+                            tr("Without system access, external changes update on a best-effort basis and through Refresh.", "Р‘РµР· СЃРёСЃС‚РµРјРЅРѕРіРѕ РґРѕСЃС‚СѓРїР° РІРЅРµС€РЅРёРµ РёР·РјРµРЅРµРЅРёСЏ РѕР±РЅРѕРІР»СЏСЋС‚СЃСЏ РІ СЂРµР¶РёРјРµ best-effort Рё С‡РµСЂРµР· Refresh.")
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (!realtimeGranted) {
-                        Button(onClick = { explainRealtime = true }) { Text(tr("Enable Real-time", "Включить Real-time")) }
+                        Button(onClick = { explainRealtime = true }) { Text(tr("Enable Real-time", "Р’РєР»СЋС‡РёС‚СЊ Real-time")) }
                     }
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Text(tr("How to add a widget", "Как добавить виджет"), style = MaterialTheme.typography.titleMedium)
-            Text(tr("1. Touch and hold an empty area on the Home screen.\n2. Open Widgets.\n3. Find HA Custom Widgets.\n4. Drag HA Dashboard to the Home screen and configure it.", "1. Удерживайте пустое место на домашнем экране.\n2. Откройте «Виджеты».\n3. Найдите HA Custom Widgets.\n4. Перетащите «HA Dashboard» на домашний экран и настройте его."))
+            Text(tr("How to add a widget", "РљР°Рє РґРѕР±Р°РІРёС‚СЊ РІРёРґР¶РµС‚"), style = MaterialTheme.typography.titleMedium)
+            Text(tr("1. Touch and hold an empty area on the Home screen.\n2. Open Widgets.\n3. Find HA Custom Widgets.\n4. Drag HA Dashboard to the Home screen and configure it.", "1. РЈРґРµСЂР¶РёРІР°Р№С‚Рµ РїСѓСЃС‚РѕРµ РјРµСЃС‚Рѕ РЅР° РґРѕРјР°С€РЅРµРј СЌРєСЂР°РЅРµ.\n2. РћС‚РєСЂРѕР№С‚Рµ В«Р’РёРґР¶РµС‚С‹В».\n3. РќР°Р№РґРёС‚Рµ HA Custom Widgets.\n4. РџРµСЂРµС‚Р°С‰РёС‚Рµ В«HA DashboardВ» РЅР° РґРѕРјР°С€РЅРёР№ СЌРєСЂР°РЅ Рё РЅР°СЃС‚СЂРѕР№С‚Рµ РµРіРѕ."))
             Text(
-                tr("HTTPS is preferred for security. HTTP remains available for local Home Assistant addresses.", "Для безопасности предпочтителен HTTPS. HTTP оставлен доступным для локальных адресов Home Assistant."),
+                tr("HTTPS is preferred for security. HTTP remains available for local Home Assistant addresses.", "Р”Р»СЏ Р±РµР·РѕРїР°СЃРЅРѕСЃС‚Рё РїСЂРµРґРїРѕС‡С‚РёС‚РµР»РµРЅ HTTPS. HTTP РѕСЃС‚Р°РІР»РµРЅ РґРѕСЃС‚СѓРїРЅС‹Рј РґР»СЏ Р»РѕРєР°Р»СЊРЅС‹С… Р°РґСЂРµСЃРѕРІ Home Assistant."),
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                text = tr("Version ${BuildConfig.VERSION_NAME}", "Версия ${BuildConfig.VERSION_NAME}"),
+                text = tr("Version ${BuildConfig.VERSION_NAME}", "Р’РµСЂСЃРёСЏ ${BuildConfig.VERSION_NAME}"),
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
@@ -356,41 +311,41 @@ private fun ConnectionScreen(
     if (explainRealtime) {
         AlertDialog(
             onDismissRequest = { explainRealtime = false },
-            title = { Text(tr("Real-time updates", "Real-time обновления")) },
+            title = { Text(tr("Real-time updates", "Real-time РѕР±РЅРѕРІР»РµРЅРёСЏ")) },
             text = {
                 Text(
-                    tr("For real-time widget updates, Android must allow background operation. This uses Notification access—the same approach as the official Home Assistant app for real-time widgets. HA Custom Widgets does not read or use your notification contents.", "Для обновления виджетов в реальном времени Android должен поддерживать " +
-                        "фоновую работу приложения. Для этого используется системный доступ " +
-                        "Notification access — тот же принцип применяет официальное приложение " +
-                        "Home Assistant для Real-time widgets. HA Custom Widgets не читает и " +
-                        "не использует содержимое ваших уведомлений."),
+                    tr("For real-time widget updates, Android must allow background operation. This uses Notification accessвЂ”the same approach as the official Home Assistant app for real-time widgets. HA Custom Widgets does not read or use your notification contents.", "Р”Р»СЏ РѕР±РЅРѕРІР»РµРЅРёСЏ РІРёРґР¶РµС‚РѕРІ РІ СЂРµР°Р»СЊРЅРѕРј РІСЂРµРјРµРЅРё Android РґРѕР»Р¶РµРЅ РїРѕРґРґРµСЂР¶РёРІР°С‚СЊ " +
+                        "С„РѕРЅРѕРІСѓСЋ СЂР°Р±РѕС‚Сѓ РїСЂРёР»РѕР¶РµРЅРёСЏ. Р”Р»СЏ СЌС‚РѕРіРѕ РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ СЃРёСЃС‚РµРјРЅС‹Р№ РґРѕСЃС‚СѓРї " +
+                        "Notification access вЂ” С‚РѕС‚ Р¶Рµ РїСЂРёРЅС†РёРї РїСЂРёРјРµРЅСЏРµС‚ РѕС„РёС†РёР°Р»СЊРЅРѕРµ РїСЂРёР»РѕР¶РµРЅРёРµ " +
+                        "Home Assistant РґР»СЏ Real-time widgets. HA Custom Widgets РЅРµ С‡РёС‚Р°РµС‚ Рё " +
+                        "РЅРµ РёСЃРїРѕР»СЊР·СѓРµС‚ СЃРѕРґРµСЂР¶РёРјРѕРµ РІР°С€РёС… СѓРІРµРґРѕРјР»РµРЅРёР№."),
                 )
             },
             confirmButton = {
                 Button(onClick = { explainRealtime = false; onEnableRealtime() }) {
-                    Text(tr("Open settings", "Открыть настройки"))
+                    Text(tr("Open settings", "РћС‚РєСЂС‹С‚СЊ РЅР°СЃС‚СЂРѕР№РєРё"))
                 }
             },
             dismissButton = {
-                Button(onClick = { explainRealtime = false }) { Text(tr("Cancel", "Отмена")) }
+                Button(onClick = { explainRealtime = false }) { Text(tr("Cancel", "РћС‚РјРµРЅР°")) }
             },
         )
     }
     if (chooseDashboard) {
         AlertDialog(
             onDismissRequest = { chooseDashboard = false },
-            title = { Text(if (dashboards.isEmpty()) tr("Dashboard not found", "Dashboard не найден") else tr("Choose Dashboard", "Выберите Dashboard")) },
+            title = { Text(if (dashboards.isEmpty()) tr("Dashboard not found", "Dashboard РЅРµ РЅР°Р№РґРµРЅ") else tr("Choose Dashboard", "Р’С‹Р±РµСЂРёС‚Рµ Dashboard")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (dashboards.isEmpty()) Text(tr("Add HA Dashboard to the Home screen, then open settings again.", "Добавьте HA Dashboard на домашний экран, затем откройте настройки снова."))
+                    if (dashboards.isEmpty()) Text(tr("Add HA Dashboard to the Home screen, then open settings again.", "Р”РѕР±Р°РІСЊС‚Рµ HA Dashboard РЅР° РґРѕРјР°С€РЅРёР№ СЌРєСЂР°РЅ, Р·Р°С‚РµРј РѕС‚РєСЂРѕР№С‚Рµ РЅР°СЃС‚СЂРѕР№РєРё СЃРЅРѕРІР°."))
                     dashboards.forEach { (id, label) ->
                         TextButton(onClick = { chooseDashboard = false; onOpenDashboardSettings(id) }) {
-                            Text("$label · widget $id")
+                            Text("$label В· widget $id")
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { chooseDashboard = false }) { Text(tr("Close", "Закрыть")) } },
+            confirmButton = { TextButton(onClick = { chooseDashboard = false }) { Text(tr("Close", "Р—Р°РєСЂС‹С‚СЊ")) } },
         )
     }
     if (showSupport) SupportDialog(onDismiss = { showSupport = false })
@@ -407,22 +362,22 @@ internal fun SupportDialog(onDismiss: () -> Unit) {
         Button(
             onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://pay.cloudtips.ru/p/ab27592e"))) },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(tr("Open CloudTips", "Открыть CloudTips")) }
+        ) { Text(tr("Open CloudTips", "РћС‚РєСЂС‹С‚СЊ CloudTips")) }
     }
     val crypto: @Composable () -> Unit = {
-        CryptoAddress("USDT · BEP-20", bep20, clipboard::setText)
-        CryptoAddress("USDT · TON", ton, clipboard::setText)
+        CryptoAddress("USDT В· BEP-20", bep20, clipboard::setText)
+        CryptoAddress("USDT В· TON", ton, clipboard::setText)
         Text(
             tr(
                 "Send only USDT using the exact network shown. Sending another asset or network may permanently lose funds.",
-                "Отправляйте только USDT в точно указанной сети. Другая монета или сеть может привести к безвозвратной потере средств.",
+                "РћС‚РїСЂР°РІР»СЏР№С‚Рµ С‚РѕР»СЊРєРѕ USDT РІ С‚РѕС‡РЅРѕ СѓРєР°Р·Р°РЅРЅРѕР№ СЃРµС‚Рё. Р”СЂСѓРіР°СЏ РјРѕРЅРµС‚Р° РёР»Рё СЃРµС‚СЊ РјРѕР¶РµС‚ РїСЂРёРІРµСЃС‚Рё Рє Р±РµР·РІРѕР·РІСЂР°С‚РЅРѕР№ РїРѕС‚РµСЂРµ СЃСЂРµРґСЃС‚РІ.",
             ),
             style = MaterialTheme.typography.bodySmall,
         )
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Support development", "Поддержать разработку")) },
+        title = { Text(tr("Support development", "РџРѕРґРґРµСЂР¶Р°С‚СЊ СЂР°Р·СЂР°Р±РѕС‚РєСѓ")) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -432,13 +387,13 @@ internal fun SupportDialog(onDismiss: () -> Unit) {
                 Text(
                     tr(
                         "Support is voluntary and is not payment for goods, services, or additional features.",
-                        "Перевод добровольный и не является оплатой товаров, услуг или дополнительных функций.",
+                        "РџРµСЂРµРІРѕРґ РґРѕР±СЂРѕРІРѕР»СЊРЅС‹Р№ Рё РЅРµ СЏРІР»СЏРµС‚СЃСЏ РѕРїР»Р°С‚РѕР№ С‚РѕРІР°СЂРѕРІ, СѓСЃР»СѓРі РёР»Рё РґРѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹С… С„СѓРЅРєС†РёР№.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Close", "Закрыть")) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Close", "Р—Р°РєСЂС‹С‚СЊ")) } },
     )
 }
 
@@ -452,7 +407,7 @@ private fun CryptoAddress(label: String, address: String, copy: (AnnotatedString
             modifier = Modifier.size(144.dp),
         )
         Text(address, style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = { copy(AnnotatedString(address)) }) { Text(tr("Copy address", "Копировать адрес")) }
+        TextButton(onClick = { copy(AnnotatedString(address)) }) { Text(tr("Copy address", "РљРѕРїРёСЂРѕРІР°С‚СЊ Р°РґСЂРµСЃ")) }
     }
 }
 
@@ -468,4 +423,4 @@ private fun qrBitmap(value: String): Bitmap {
 }
 
 private fun dashboardLabel(id: Int, state: com.danila.hacustomwidgets.dashboard.DashboardState?): String =
-    state?.selectedTab?.name?.let { "HA Dashboard · $it" } ?: "HA Dashboard #$id"
+    state?.selectedTab?.name?.let { "HA Dashboard В· $it" } ?: "HA Dashboard #$id"
