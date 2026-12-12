@@ -29,7 +29,6 @@ class HaWidgetApplication : Application() {
         )
         WidgetSyncWorker.schedule(this)
         com.danila.hacustomwidgets.dashboard.TimerExpiryMigration.cleanup(this)
-        container.dashboardStartup.start()
         val interactive = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         container.dashboardEvents.screenInteractiveChanged(interactive)
         ContextCompat.registerReceiver(
@@ -50,7 +49,9 @@ class HaWidgetApplication : Application() {
             "NLS_PERMISSION_STATE processStartId=${DashboardDiagnostics.processStartId} " +
                 "granted=${RealtimeNotificationAccess.isGranted(this)}",
         )
-        container.dashboardEvents.ensureStarted("APPLICATION_START", reconcileIfStale = false)
+        // The dashboard pipeline starts on demand: when a widget is updated, a notification
+        // listener binds, or MainActivity opens. Starting it for every process creation made
+        // a background broadcast pull in the whole Compose/Glance graph.
         (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
             .registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {

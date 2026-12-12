@@ -22,8 +22,6 @@ import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -49,7 +47,13 @@ import java.util.Date
 import java.time.Instant
 import kotlinx.coroutines.launch
 
-/** Glance composes the UI; native outer RemoteViews publishes the collection actions. */
+/**
+ * Glance composes the whole widget as one plain RemoteViews tree.
+ *
+ * API 30 has no RemoteCollectionItems and no RemoteViews.addStableView, so the dashboard
+ * renders every visible card into a single RemoteViews instead of nested lazy collections.
+ * This keeps one renderer for every supported Android version.
+ */
 class DashboardWidget {
     suspend fun update(context: Context, appWidgetId: Int) {
         val lock = locks.getOrPut(appWidgetId) { kotlinx.coroutines.sync.Mutex() }
@@ -146,25 +150,21 @@ internal fun DashboardSpaceList(
         } else {
             val tabState = state.copy(selectedTabId = id)
             val sections = if (id == EMPTY_TAB_ID) emptyList() else dashboardSections(tabState)
-            LazyColumn(modifier) {
-                if (sections.isEmpty()) item(itemId = stableItemId("empty:$id")) { Text(
-                if (id == MAIN_TAB_ID) tr("Add devices to the Main tab", "Добавьте устройства во вкладку «Главное»")
-                else if (id == SCENARIOS_TAB_ID) tr("No available scenarios", "Нет доступных сценариев")
-                else if (id == EMPTY_TAB_ID) tr("Choose visible tabs in Dashboard settings", "Выберите видимые вкладки в настройках Dashboard")
-                else tr("No available devices in this space", "В этом пространстве нет доступных устройств"),
-                style = TextStyle(color = secondary, fontSize = 13.sp),
-                ) }
+            Column(modifier) {
+                if (sections.isEmpty()) Text(
+                    if (id == MAIN_TAB_ID) tr("Add devices to the Main tab", "Добавьте устройства во вкладку «Главное»")
+                    else if (id == SCENARIOS_TAB_ID) tr("No available scenarios", "Нет доступных сценариев")
+                    else if (id == EMPTY_TAB_ID) tr("Choose visible tabs in Dashboard settings", "Выберите видимые вкладки в настройках Dashboard")
+                    else tr("No available devices in this space", "В этом пространстве нет доступных устройств"),
+                    style = TextStyle(color = secondary, fontSize = 13.sp),
+                )
+                val cardGap = (if (state.config.compactDensity) 5.dp else 8.dp)
                 sections.forEach { section ->
                     if (section.title != null) {
-                        item(itemId = stableItemId("section:${section.key}")) {
-                            SectionHeader(section, tabState, appWidgetId, primary, secondary)
-                        }
+                        SectionHeader(section, tabState, appWidgetId, primary, secondary)
                     }
                     if (section.key !in state.collapsedSections) {
-                        items(
-                            items = section.cards,
-                            itemId = { stableItemId("card:${it.key}") },
-                        ) { card ->
+                        section.cards.forEach { card ->
                             DashboardDeviceCard(
                                 card = card,
                                 appWidgetId = appWidgetId,
@@ -173,7 +173,7 @@ internal fun DashboardSpaceList(
                                 operationStatuses = state.operationStatusByEntity,
                                 scenarioRunStatuses = state.scenarioRunStatusByEntity,
                             )
-                            Spacer(GlanceModifier.height(if (state.config.compactDensity) 5.dp else 8.dp))
+                            Spacer(GlanceModifier.height(cardGap))
                         }
                     }
                 }

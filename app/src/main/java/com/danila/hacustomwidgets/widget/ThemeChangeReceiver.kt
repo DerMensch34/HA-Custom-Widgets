@@ -14,6 +14,10 @@ class ThemeChangeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_CONFIGURATION_CHANGED &&
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // Repainting every widget on each configuration change started a full Compose render
+        // on a car head unit that reports frequent configuration churn. Widgets repaint on
+        // their own next update or refresh, so only a package replacement forces a redraw.
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {

@@ -43,10 +43,18 @@ android {
 
     buildTypes {
         debug {
+            // Optimize, but keep it debuggable for local verification.
+            isMinifyEnabled = true
+            isShrinkResources = true
             if (ciSigningEnabled) signingConfig = signingConfigs.getByName("ciPermanent")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             if (ciSigningEnabled) signingConfig = signingConfigs.getByName("ciPermanent")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
