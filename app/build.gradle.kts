@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "com.danila.hacustomwidgets"
-        minSdk = 31
+        minSdk = 30
         targetSdk = 36
         versionCode = 109
         versionName = "0.9.1"
